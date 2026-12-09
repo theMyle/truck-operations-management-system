@@ -111,18 +111,25 @@ export function BookingToolbar({
     setDateModalOpen(false);
   };
 
-  const setPreset = (preset: "today" | "yesterday" | "thisWeek" | "thisMonth") => {
+  const setPreset = (preset: "tomorrow" | "today" | "yesterday" | "thisWeek" | "thisMonth") => {
     const today = new Date();
+    const fmt = (d: Date) =>
+      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
     let from = "";
     let to = "";
 
-    if (preset === "today") {
-      from = today.toISOString().slice(0, 10);
+    if (preset === "tomorrow") {
+      const t = new Date(today);
+      t.setDate(t.getDate() + 1);
+      from = fmt(t);
+      to = from;
+    } else if (preset === "today") {
+      from = fmt(today);
       to = from;
     } else if (preset === "yesterday") {
       const y = new Date(today);
       y.setDate(y.getDate() - 1);
-      from = y.toISOString().slice(0, 10);
+      from = fmt(y);
       to = from;
     } else if (preset === "thisWeek") {
       const day = today.getDay();
@@ -130,13 +137,13 @@ export function BookingToolbar({
       const monday = new Date(today.setDate(diff));
       const sunday = new Date(monday);
       sunday.setDate(monday.getDate() + 6);
-      from = monday.toISOString().slice(0, 10);
-      to = sunday.toISOString().slice(0, 10);
+      from = fmt(monday);
+      to = fmt(sunday);
     } else if (preset === "thisMonth") {
       const year = today.getFullYear();
       const month = today.getMonth();
-      from = new Date(year, month, 1).toISOString().slice(0, 10);
-      to = new Date(year, month + 1, 0).toISOString().slice(0, 10);
+      from = fmt(new Date(year, month, 1));
+      to = fmt(new Date(year, month + 1, 0));
     }
 
     setPendingFrom(from);
@@ -164,6 +171,15 @@ export function BookingToolbar({
         <Stack gap="md">
           {/* Quick presets */}
           <Group gap={6} wrap="wrap">
+            <Button
+              size="xs"
+              variant="light"
+              color="gray"
+              styles={{ label: { fontSize: "10px" } }}
+              onClick={() => setPreset("tomorrow")}
+            >
+              Tomorrow
+            </Button>
             <Button
               size="xs"
               variant="light"
