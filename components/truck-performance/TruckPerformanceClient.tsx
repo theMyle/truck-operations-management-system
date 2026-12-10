@@ -45,6 +45,7 @@ import {
   updateTruckBreakevenAction,
 } from "@/lib/actions/truckPerformance";
 import {
+  getExpenseCategoryRows,
   summarizeFleet,
   type BreakEvenStatus,
   type FleetTotals,
@@ -137,6 +138,9 @@ export function TruckPerformanceClient({
   const [editPlate, setEditPlate] = useState<string>("");
   const [editBreakevenVal, setEditBreakevenVal] = useState<number | string>(0);
   const [savingBreakeven, setSavingBreakeven] = useState<boolean>(false);
+
+  // Expense Category Breakdown Modal state (triggered by clicking Total Expenses KPI card)
+  const [expenseModalOpen, setExpenseModalOpen] = useState<boolean>(false);
 
   const {
     exporting,
@@ -287,6 +291,11 @@ export function TruckPerformanceClient({
     [filteredTrucks, search, statusFilter, totals]
   );
 
+  const fleetExpenseCategories = useMemo(
+    () => getExpenseCategoryRows(displayedTotals.expenseBreakdown, false),
+    [displayedTotals.expenseBreakdown]
+  );
+
   return (
     <Stack gap="sm" p="md">
       {/* Header Bar */}
@@ -400,17 +409,34 @@ export function TruckPerformanceClient({
           </Text>
         </Paper>
 
-        <Paper withBorder p="xs" radius="md" bg="red.0" style={{ borderColor: "var(--mantine-color-red-2)" }}>
-          <Text size="9px" fw={800} tt="uppercase" lts={0.8} c="red.7">
-            Total Expenses (Trip + PMS)
-          </Text>
-          <Text size="md" fw={900} c="red.9" mt={2}>
-            {fmtPeso(displayedTotals.totalExpenses)}
-          </Text>
-          <Text size="9px" c="red.7" fw={600}>
-            Trip: {fmtPeso(displayedTotals.totalTripExpenses)} · PMS: {fmtPeso(displayedTotals.totalPmsCost)}
-          </Text>
-        </Paper>
+        <Tooltip label="Click to view expense breakdown by category" withArrow position="bottom">
+          <Paper
+            withBorder
+            p="xs"
+            radius="md"
+            bg="red.0"
+            onClick={() => setExpenseModalOpen(true)}
+            style={{
+              borderColor: "var(--mantine-color-red-2)",
+              cursor: "pointer",
+            }}
+          >
+            <Group justify="space-between" align="center" wrap="nowrap">
+              <Text size="9px" fw={800} tt="uppercase" lts={0.8} c="red.7">
+                Total Expenses (Trip + PMS)
+              </Text>
+              <Text size="9px" fw={700} c="red.6" td="underline">
+                View Breakdown
+              </Text>
+            </Group>
+            <Text size="md" fw={900} c="red.9" mt={2}>
+              {fmtPeso(displayedTotals.totalExpenses)}
+            </Text>
+            <Text size="9px" c="red.7" fw={600}>
+              Trip: {fmtPeso(displayedTotals.totalTripExpenses)} · PMS: {fmtPeso(displayedTotals.totalPmsCost)}
+            </Text>
+          </Paper>
+        </Tooltip>
 
         <Paper
           withBorder
@@ -607,9 +633,44 @@ export function TruckPerformanceClient({
                           {t.fleetType}
                         </Table.Td>
                         <Table.Td style={{ ...cellStyle, textAlign: "center" }}>
-                          <Badge size="xs" variant="light" color={t.tripCount > 0 ? "blue" : "gray"}>
-                            {t.tripCount}
-                          </Badge>
+                          <Tooltip
+                            label={
+                              t.tripCount > 0
+                                ? `View ${t.tripCount} trip${t.tripCount === 1 ? "" : "s"} for ${t.plateNumber}`
+                                : `No trips for ${t.plateNumber}`
+                            }
+                            withArrow
+                          >
+                            <Badge
+                              size="sm"
+                              radius="sm"
+                              variant="light"
+                              color={t.tripCount > 0 ? "blue" : "gray"}
+                              onClick={() => loadTruckBreakdown(t.plateNumber, year, month)}
+                              styles={{
+                                root: {
+                                  cursor: "pointer",
+                                  border:
+                                    t.tripCount > 0
+                                      ? "1px solid var(--mantine-color-blue-3)"
+                                      : "1px solid var(--mantine-color-gray-3)",
+                                  minWidth: 66,
+                                  textTransform: "none",
+                                },
+                                label: {
+                                  fontSize: "11px",
+                                  fontWeight: 800,
+                                  fontVariantNumeric: "tabular-nums",
+                                  color:
+                                    t.tripCount > 0
+                                      ? "var(--mantine-color-blue-9)"
+                                      : "var(--mantine-color-gray-6)",
+                                },
+                              }}
+                            >
+                              {t.tripCount} {t.tripCount === 1 ? "trip" : "trips"}
+                            </Badge>
+                          </Tooltip>
                         </Table.Td>
                         <Table.Td style={{ ...cellStyle, textAlign: "right" }}>
                           {fmtPeso(t.grossIncome)}
@@ -687,23 +748,38 @@ export function TruckPerformanceClient({
                           ) : (
                             <Stack gap={3}>
                               <Group justify="space-between" gap={4} wrap="nowrap">
-                                <Badge
-                                  size="xs"
-                                  variant="light"
-                                  color={t.status === "hit" ? "teal" : "red"}
+                                <Tooltip
+                                  label={
+                                    t.status === "hit"
+                                      ? `+${fmtPeso(t.variance)} above break-even`
+                                      : `${fmtPeso(Math.abs(t.variance))} short of break-even`
+                                  }
+                                  withArrow
                                 >
-                                  {t.status === "hit"
-                                    ? "Hit"
-                                    : `${fmtPeso(Math.abs(t.variance))} short`}
-                                </Badge>
-                                <Text size="10px" fw={700} c="dimmed">
+                                  <Badge
+                                    size="xs"
+                                    variant="light"
+                                    color={t.status === "hit" ? "teal" : "red"}
+                                  >
+                                    {t.status === "hit"
+                                      ? t.beyondPct > 0
+                                        ? `Hit (+${t.beyondPct.toFixed(1)}%)`
+                                        : "Hit"
+                                      : `${fmtPeso(Math.abs(t.variance))} short`}
+                                  </Badge>
+                                </Tooltip>
+                                <Text
+                                  size="10px"
+                                  fw={700}
+                                  c={t.status === "hit" ? "teal.7" : "dimmed"}
+                                >
                                   {Math.round(t.progressPct)}%
                                 </Text>
                               </Group>
                               <Progress
                                 size="xs"
                                 radius="xl"
-                                value={t.progressPct}
+                                value={Math.min(100, t.progressPct)}
                                 color={t.status === "hit" ? "teal" : "orange"}
                               />
                             </Stack>
@@ -755,6 +831,89 @@ export function TruckPerformanceClient({
         onExportXlsx={(d) => exportTruckXlsx(d, periodLabel, periodSlug)}
         onExportPdf={(d) => exportTruckPdf(d, periodLabel, periodSlug)}
       />
+
+      {/* Expense Breakdown by Category Modal (Simple Table for Selected Month) */}
+      <Modal
+        opened={expenseModalOpen}
+        onClose={() => setExpenseModalOpen(false)}
+        title={
+          <Group gap={8}>
+            <IconReportMoney size={16} color="var(--mantine-color-red-7)" />
+            <Text fw={800} size="sm">
+              Total Expenses Breakdown — {periodLabel}
+            </Text>
+          </Group>
+        }
+        centered
+        size="md"
+        radius="md"
+      >
+        <Stack gap="sm">
+          {fleetExpenseCategories.length === 0 ? (
+            <Center py="lg">
+              <Text size="xs" c="dimmed">
+                No expenses recorded for {periodLabel}.
+              </Text>
+            </Center>
+          ) : (
+            <Table striped highlightOnHover withTableBorder withColumnBorders>
+              <Table.Thead>
+                <Table.Tr>
+                  <Table.Th style={{ fontSize: "10px", backgroundColor: "#b91c1c", color: "#fff" }}>
+                    Category
+                  </Table.Th>
+                  <Table.Th style={{ fontSize: "10px", backgroundColor: "#b91c1c", color: "#fff", textAlign: "right" }}>
+                    Amount
+                  </Table.Th>
+                  <Table.Th style={{ fontSize: "10px", backgroundColor: "#b91c1c", color: "#fff", textAlign: "right" }}>
+                    % Share
+                  </Table.Th>
+                </Table.Tr>
+              </Table.Thead>
+              <Table.Tbody>
+                {fleetExpenseCategories.map((cat) => {
+                  const pct =
+                    displayedTotals.totalExpenses > 0
+                      ? ((cat.amount / displayedTotals.totalExpenses) * 100).toFixed(1)
+                      : "0.0";
+                  return (
+                    <Table.Tr key={cat.key}>
+                      <Table.Td style={{ fontSize: "11px", fontWeight: 600 }}>
+                        {cat.label}
+                      </Table.Td>
+                      <Table.Td
+                        style={{
+                          fontSize: "11px",
+                          fontWeight: 700,
+                          textAlign: "right",
+                          backgroundColor: "#fef2f2",
+                          color: "var(--mantine-color-red-8)",
+                        }}
+                      >
+                        {fmtPeso(cat.amount)}
+                      </Table.Td>
+                      <Table.Td style={{ fontSize: "11px", textAlign: "right", color: "var(--mantine-color-dimmed)" }}>
+                        {pct}%
+                      </Table.Td>
+                    </Table.Tr>
+                  );
+                })}
+                <Table.Tr style={{ backgroundColor: "#fee2e2" }}>
+                  <Table.Td style={{ fontSize: "11px", fontWeight: 900, color: "#7f1d1d" }}>
+                    TOTAL EXPENSES ({displayedTotals.totalTrips} trips)
+                  </Table.Td>
+                  <Table.Td style={{ fontSize: "11px", fontWeight: 900, textAlign: "right", color: "#7f1d1d" }}>
+                    {fmtPeso(displayedTotals.totalExpenses)}
+                  </Table.Td>
+                  <Table.Td style={{ fontSize: "11px", fontWeight: 800, textAlign: "right", color: "#7f1d1d" }}>
+                    100.0%
+                  </Table.Td>
+                </Table.Tr>
+              </Table.Tbody>
+            </Table>
+          )}
+        </Stack>
+      </Modal>
 
       {/* Edit Monthly Break-Even Modal (zIndex > Drawer so it works when opened from inside Drawer) */}
       <Modal

@@ -4,10 +4,14 @@ import { and, desc, eq, gte, lte, sql } from "drizzle-orm";
 import {
   calculateBreakEvenMetrics,
   calculateTripPerformance,
+  classifyTripExpenseBucket,
+  emptyExpenseBreakdown,
   round2,
+  sumExpenseBreakdown,
   summarizeFleet,
   summarizeTruckMonth,
   toNum,
+  type ExpenseCategoryBreakdown,
   type FleetTotals,
   type RawTripExpenseItem,
   type RawTripFinancial,
@@ -99,8 +103,10 @@ export async function getFleetTruckPerformance(
         plateNumber: booking.plateNumber,
         tripCount: sql<number>`COUNT(*)::int`,
         grossIncome: sql<string>`COALESCE(SUM(COALESCE(${booking.clientRate}::numeric, 0) + ${CLIENT_EXCESS_DROP_SQL}), 0)`,
-        fuelAndRfid: sql<string>`COALESCE(SUM(COALESCE(${booking.fuel}::numeric, 0) + COALESCE(${booking.rfidLoad}::numeric, 0)), 0)`,
-        crewCost: sql<string>`COALESCE(SUM(COALESCE(${booking.driverRate}::numeric, 0) + COALESCE(${booking.helperRate}::numeric, 0)), 0)`,
+        diesel: sql<string>`COALESCE(SUM(COALESCE(${booking.fuel}::numeric, 0)), 0)`,
+        rfidLoad: sql<string>`COALESCE(SUM(COALESCE(${booking.rfidLoad}::numeric, 0)), 0)`,
+        driverSalary: sql<string>`COALESCE(SUM(COALESCE(${booking.driverRate}::numeric, 0)), 0)`,
+        helperSalary: sql<string>`COALESCE(SUM(COALESCE(${booking.helperRate}::numeric, 0)), 0)`,
         subconCost: sql<string>`COALESCE(SUM(COALESCE(${booking.truckerRate}::numeric, 0) + ${SUBCON_EXCESS_DROP_SQL}), 0)`,
       })
       .from(booking)
@@ -116,8 +122,8 @@ export async function getFleetTruckPerformance(
     db
       .select({
         plateNumber: booking.plateNumber,
-        otherExpenses: sql<string>`COALESCE(SUM(CASE WHEN NOT ${IS_CASH_ADVANCE_SQL} THEN COALESCE(${tripExpenses.amount}::numeric, 0) ELSE 0 END), 0)`,
-        cashAdvancesExcluded: sql<string>`COALESCE(SUM(CASE WHEN ${IS_CASH_ADVANCE_SQL} THEN COALESCE(${tripExpenses.amount}::numeric, 0) ELSE 0 END), 0)`,
+        expenseType: tripExpenses.expenseType,
+        total: sql<string>`COALESCE(SUM(COALESCE(${tripExpenses.amount}::numeric, 0)), 0)`,
       })
       .from(tripExpenses)
       .innerJoin(booking, eq(tripExpenses.bookingId, booking.id))
@@ -128,7 +134,7 @@ export async function getFleetTruckPerformance(
           EXCLUDE_CANCELED_OR_FOUL
         )
       )
-      .groupBy(booking.plateNumber),
+      .groupBy(booking.plateNumber, tripExpenses.expenseType),
 
     db
       .select({
@@ -142,28 +148,61 @@ export async function getFleetTruckPerformance(
   ]);
 
   const bookingMap = new Map(bookingAggRows.map((r) => [r.plateNumber, r]));
-  const expenseMap = new Map(expenseAggRows.map((r) => [r.plateNumber, r]));
   const pmsMap = new Map(pmsAggRows.map((r) => [r.plateNumber, r]));
+
+  const expenseByPlate = new Map<
+    string,
+    { breakdown: ExpenseCategoryBreakdown; otherTotal: number; cashAdvances: number }
+  >();
+  for (const row of expenseAggRows) {
+    let entry = expenseByPlate.get(row.plateNumber);
+    if (!entry) {
+      entry = { breakdown: emptyExpenseBreakdown(), otherTotal: 0, cashAdvances: 0 };
+      expenseByPlate.set(row.plateNumber, entry);
+    }
+    const amt = toNum(row.total);
+    const bucket = classifyTripExpenseBucket(row.expenseType);
+    if (bucket === null) {
+      entry.cashAdvances += amt;
+    } else {
+      entry.breakdown[bucket] = round2(entry.breakdown[bucket] + amt);
+      entry.otherTotal += amt;
+    }
+  }
 
   const summaries: TruckMonthlySummary[] = truckRows
     .map((t) => {
       const b = bookingMap.get(t.plateNumber);
-      const e = expenseMap.get(t.plateNumber);
+      const e = expenseByPlate.get(t.plateNumber);
       const p = pmsMap.get(t.plateNumber);
 
       const tripCount = b?.tripCount ?? 0;
       const grossIncome = round2(toNum(b?.grossIncome));
-      const fuelAndRfid = t.isSubcon ? 0 : round2(toNum(b?.fuelAndRfid));
-      const crewCost = t.isSubcon ? 0 : round2(toNum(b?.crewCost));
-      const otherExpenses = t.isSubcon ? 0 : round2(toNum(e?.otherExpenses));
-      const cashAdvancesExcluded = t.isSubcon ? 0 : round2(toNum(e?.cashAdvancesExcluded));
-      const subconCost = t.isSubcon ? round2(toNum(b?.subconCost)) : 0;
-      const tripExpensesTotal = t.isSubcon
-        ? subconCost
-        : round2(fuelAndRfid + crewCost + otherExpenses);
       const pmsCost = round2(toNum(p?.pmsCost));
       const pmsCount = p?.pmsCount ?? 0;
-      const totalExpenses = round2(tripExpensesTotal + pmsCost);
+      const breakdown = t.isSubcon
+        ? emptyExpenseBreakdown()
+        : e
+          ? { ...e.breakdown }
+          : emptyExpenseBreakdown();
+
+      if (t.isSubcon) {
+        breakdown.subconRate = round2(toNum(b?.subconCost));
+      } else {
+        breakdown.driverSalary = round2(toNum(b?.driverSalary));
+        breakdown.helperSalary = round2(toNum(b?.helperSalary));
+        breakdown.diesel = round2(toNum(b?.diesel));
+        breakdown.rfidLoad = round2(breakdown.rfidLoad + toNum(b?.rfidLoad));
+      }
+      breakdown.pmsCost = pmsCost;
+
+      const fuelAndRfid = t.isSubcon ? 0 : round2(toNum(b?.diesel) + toNum(b?.rfidLoad));
+      const crewCost = t.isSubcon ? 0 : round2(breakdown.driverSalary + breakdown.helperSalary);
+      const otherExpenses = t.isSubcon ? 0 : round2(e?.otherTotal ?? 0);
+      const cashAdvancesExcluded = t.isSubcon ? 0 : round2(e?.cashAdvances ?? 0);
+      const subconCost = t.isSubcon ? breakdown.subconRate : 0;
+      const totalExpenses = sumExpenseBreakdown(breakdown);
+      const tripExpensesTotal = round2(totalExpenses - pmsCost);
       const netProfit = round2(grossIncome - totalExpenses);
       const breakEven = calculateBreakEvenMetrics(netProfit, t.monthlyBreakeven, tripCount);
 
@@ -181,6 +220,7 @@ export async function getFleetTruckPerformance(
         tripExpensesTotal,
         pmsCost,
         pmsCount,
+        expenseBreakdown: breakdown,
         totalExpenses,
         netProfit,
         ...breakEven,

@@ -28,7 +28,10 @@ import {
   IconTools,
   IconTruck,
 } from "@tabler/icons-react";
-import type { TruckBreakdownData } from "@/lib/utils/truckPerformance";
+import {
+  getExpenseCategoryRows,
+  type TruckBreakdownData,
+} from "@/lib/utils/truckPerformance";
 import { TruckYearlyTrendsStack } from "./TruckPerformanceChart";
 
 const TRIPS_PAGE_SIZE = 10;
@@ -204,7 +207,9 @@ export function TruckBreakdownDrawer({
                       }
                     >
                       {summary.status === "hit"
-                        ? "HIT"
+                        ? summary.beyondPct > 0
+                          ? `HIT (+${summary.beyondPct.toFixed(1)}%)`
+                          : "HIT"
                         : summary.status === "short"
                           ? "SHORT"
                           : "NOT SET"}
@@ -230,7 +235,7 @@ export function TruckBreakdownDrawer({
                       c={summary.variance >= 0 ? "teal.7" : "red.7"}
                     >
                       {summary.variance >= 0
-                        ? `+${fmtPeso(summary.variance)} above break-even`
+                        ? `+${fmtPeso(summary.variance)}${summary.beyondPct > 0 ? ` (+${summary.beyondPct.toFixed(1)}%)` : ""} above break-even`
                         : `${fmtPeso(Math.abs(summary.variance))} to reach break-even`}
                     </Text>
                   )}
@@ -277,7 +282,7 @@ export function TruckBreakdownDrawer({
                   roundCaps
                   sections={[
                     {
-                      value: summary.breakevenTarget > 0 ? summary.progressPct : 0,
+                      value: summary.breakevenTarget > 0 ? Math.min(100, summary.progressPct) : 0,
                       color: ringColor,
                     },
                   ]}
@@ -307,38 +312,13 @@ export function TruckBreakdownDrawer({
                   </Text>
                 </Group>
 
-                {summary.isSubcon ? (
-                  <Group justify="space-between">
-                    <Text size="xs" c="gray.7">
-                      Less: Trucker / Subcon Rate
-                    </Text>
-                    <Text size="xs" fw={600} c="red.7">
-                      -{fmtPeso(summary.subconCost)}
-                    </Text>
-                  </Group>
-                ) : (
-                  <>
-                    <Group justify="space-between">
+                {getExpenseCategoryRows(summary.expenseBreakdown, !summary.isSubcon).map((row) => (
+                  <Group key={row.key} justify="space-between">
+                    <Group gap={4}>
                       <Text size="xs" c="gray.7">
-                        Less: Fuel &amp; RFID
+                        Less: {row.label}
                       </Text>
-                      <Text size="xs" fw={600} c="red.7">
-                        -{fmtPeso(summary.fuelAndRfid)}
-                      </Text>
-                    </Group>
-                    <Group justify="space-between">
-                      <Text size="xs" c="gray.7">
-                        Less: Driver &amp; Helper Rates
-                      </Text>
-                      <Text size="xs" fw={600} c="red.7">
-                        -{fmtPeso(summary.crewCost)}
-                      </Text>
-                    </Group>
-                    <Group justify="space-between">
-                      <Group gap={4}>
-                        <Text size="xs" c="gray.7">
-                          Less: Other Trip Expenses
-                        </Text>
+                      {row.key === "otherMisc" && (
                         <Tooltip
                           label={
                             summary.cashAdvancesExcluded > 0
@@ -355,23 +335,31 @@ export function TruckBreakdownDrawer({
                             style={{ cursor: "help" }}
                           />
                         </Tooltip>
-                      </Group>
-                      <Text size="xs" fw={600} c="red.7">
-                        -{fmtPeso(summary.otherExpenses)}
-                      </Text>
+                      )}
                     </Group>
-                  </>
-                )}
+                    <Text size="xs" fw={600} c="red.7">
+                      -{fmtPeso(row.amount)}
+                    </Text>
+                  </Group>
+                ))}
 
-                <Group justify="space-between">
-                  <Text size="xs" c="gray.7">
-                    Less: PMS / Maintenance ({summary.pmsCount} log
-                    {summary.pmsCount === 1 ? "" : "s"})
-                  </Text>
-                  <Text size="xs" fw={600} c="red.7">
-                    -{fmtPeso(summary.pmsCost)}
-                  </Text>
-                </Group>
+                <Paper
+                  withBorder
+                  radius="sm"
+                  px={8}
+                  py={5}
+                  bg="red.0"
+                  style={{ borderColor: "var(--mantine-color-red-2)" }}
+                >
+                  <Group justify="space-between">
+                    <Text size="xs" fw={800} c="red.9">
+                      Total Expenses
+                    </Text>
+                    <Text size="xs" fw={900} c="red.9">
+                      -{fmtPeso(summary.totalExpenses)}
+                    </Text>
+                  </Group>
+                </Paper>
 
                 <Divider my={2} />
 
@@ -431,12 +419,14 @@ export function TruckBreakdownDrawer({
                         <Table.Th style={{ ...thStyle, textAlign: "right" }}>Income</Table.Th>
                         {!summary.isSubcon && (
                           <>
-                            <Table.Th style={{ ...thStyle, textAlign: "right" }}>Fuel/RFID</Table.Th>
-                            <Table.Th style={{ ...thStyle, textAlign: "right" }}>Crew</Table.Th>
-                            <Table.Th style={{ ...thStyle, textAlign: "right" }}>Other Exp.</Table.Th>
+                            <Table.Th style={{ ...thStyle, textAlign: "right", backgroundColor: "#b91c1c" }}>Driver</Table.Th>
+                            <Table.Th style={{ ...thStyle, textAlign: "right", backgroundColor: "#b91c1c" }}>Helper</Table.Th>
+                            <Table.Th style={{ ...thStyle, textAlign: "right", backgroundColor: "#b91c1c" }}>Diesel</Table.Th>
+                            <Table.Th style={{ ...thStyle, textAlign: "right", backgroundColor: "#b91c1c" }}>Toll/RFID</Table.Th>
+                            <Table.Th style={{ ...thStyle, textAlign: "right", backgroundColor: "#b91c1c" }}>Other Exp.</Table.Th>
                           </>
                         )}
-                        <Table.Th style={{ ...thStyle, textAlign: "right" }}>Total Exp.</Table.Th>
+                        <Table.Th style={{ ...thStyle, textAlign: "right", backgroundColor: "#991b1b" }}>Total Exp.</Table.Th>
                         <Table.Th style={{ ...thStyle, textAlign: "right" }}>Net Profit</Table.Th>
                       </Table.Tr>
                     </Table.Thead>
@@ -463,18 +453,40 @@ export function TruckBreakdownDrawer({
                           </Table.Td>
                           {!summary.isSubcon && (
                             <>
-                              <Table.Td style={{ ...tdStyle, textAlign: "right", whiteSpace: "nowrap" }}>
-                                {fmtPeso(tr.fuelAndRfid)}
+                              <Table.Td style={{ ...tdStyle, textAlign: "right", whiteSpace: "nowrap", backgroundColor: "#fef2f2", color: "#991b1b" }}>
+                                {fmtPeso(tr.driverSalary)}
                               </Table.Td>
-                              <Table.Td style={{ ...tdStyle, textAlign: "right", whiteSpace: "nowrap" }}>
-                                {fmtPeso(tr.crewCost)}
+                              <Table.Td style={{ ...tdStyle, textAlign: "right", whiteSpace: "nowrap", backgroundColor: "#fef2f2", color: "#991b1b" }}>
+                                {fmtPeso(tr.helperSalary)}
                               </Table.Td>
-                              <Table.Td style={{ ...tdStyle, textAlign: "right", whiteSpace: "nowrap" }}>
-                                {fmtPeso(tr.otherExpenses)}
+                              <Table.Td style={{ ...tdStyle, textAlign: "right", whiteSpace: "nowrap", backgroundColor: "#fef2f2", color: "#991b1b" }}>
+                                {fmtPeso(tr.diesel)}
+                              </Table.Td>
+                              <Table.Td style={{ ...tdStyle, textAlign: "right", whiteSpace: "nowrap", backgroundColor: "#fef2f2", color: "#991b1b" }}>
+                                {fmtPeso(tr.rfidLoad + tr.tollFee)}
+                              </Table.Td>
+                              <Table.Td style={{ ...tdStyle, textAlign: "right", whiteSpace: "nowrap", backgroundColor: "#fef2f2", color: "#991b1b" }}>
+                                {fmtPeso(
+                                  tr.totalExpense -
+                                    tr.driverSalary -
+                                    tr.helperSalary -
+                                    tr.diesel -
+                                    tr.rfidLoad -
+                                    tr.tollFee
+                                )}
                               </Table.Td>
                             </>
                           )}
-                          <Table.Td style={{ ...tdStyle, textAlign: "right", whiteSpace: "nowrap", color: "var(--mantine-color-red-7)" }}>
+                          <Table.Td
+                            style={{
+                              ...tdStyle,
+                              textAlign: "right",
+                              whiteSpace: "nowrap",
+                              fontWeight: 700,
+                              backgroundColor: "#fee2e2",
+                              color: "var(--mantine-color-red-8)",
+                            }}
+                          >
                             {fmtPeso(tr.totalExpense)}
                           </Table.Td>
                           <Table.Td
@@ -502,18 +514,40 @@ export function TruckBreakdownDrawer({
                         </Table.Td>
                         {!summary.isSubcon && (
                           <>
-                            <Table.Td style={{ ...tdStyle, fontWeight: 800, textAlign: "right", whiteSpace: "nowrap" }}>
-                              {fmtPeso(summary.fuelAndRfid)}
+                            <Table.Td style={{ ...tdStyle, fontWeight: 800, textAlign: "right", whiteSpace: "nowrap", backgroundColor: "#fee2e2", color: "#991b1b" }}>
+                              {fmtPeso(summary.expenseBreakdown.driverSalary)}
                             </Table.Td>
-                            <Table.Td style={{ ...tdStyle, fontWeight: 800, textAlign: "right", whiteSpace: "nowrap" }}>
-                              {fmtPeso(summary.crewCost)}
+                            <Table.Td style={{ ...tdStyle, fontWeight: 800, textAlign: "right", whiteSpace: "nowrap", backgroundColor: "#fee2e2", color: "#991b1b" }}>
+                              {fmtPeso(summary.expenseBreakdown.helperSalary)}
                             </Table.Td>
-                            <Table.Td style={{ ...tdStyle, fontWeight: 800, textAlign: "right", whiteSpace: "nowrap" }}>
-                              {fmtPeso(summary.otherExpenses)}
+                            <Table.Td style={{ ...tdStyle, fontWeight: 800, textAlign: "right", whiteSpace: "nowrap", backgroundColor: "#fee2e2", color: "#991b1b" }}>
+                              {fmtPeso(summary.expenseBreakdown.diesel)}
+                            </Table.Td>
+                            <Table.Td style={{ ...tdStyle, fontWeight: 800, textAlign: "right", whiteSpace: "nowrap", backgroundColor: "#fee2e2", color: "#991b1b" }}>
+                              {fmtPeso(summary.expenseBreakdown.rfidLoad + summary.expenseBreakdown.tollFee)}
+                            </Table.Td>
+                            <Table.Td style={{ ...tdStyle, fontWeight: 800, textAlign: "right", whiteSpace: "nowrap", backgroundColor: "#fee2e2", color: "#991b1b" }}>
+                              {fmtPeso(
+                                summary.tripExpensesTotal -
+                                  summary.expenseBreakdown.driverSalary -
+                                  summary.expenseBreakdown.helperSalary -
+                                  summary.expenseBreakdown.diesel -
+                                  summary.expenseBreakdown.rfidLoad -
+                                  summary.expenseBreakdown.tollFee
+                              )}
                             </Table.Td>
                           </>
                         )}
-                        <Table.Td style={{ ...tdStyle, fontWeight: 800, textAlign: "right", whiteSpace: "nowrap", color: "var(--mantine-color-red-7)" }}>
+                        <Table.Td
+                          style={{
+                            ...tdStyle,
+                            fontWeight: 900,
+                            textAlign: "right",
+                            whiteSpace: "nowrap",
+                            backgroundColor: "#fecaca",
+                            color: "#7f1d1d",
+                          }}
+                        >
                           {fmtPeso(summary.tripExpensesTotal)}
                         </Table.Td>
                         <Table.Td style={{ ...tdStyle, fontWeight: 900, textAlign: "right", whiteSpace: "nowrap", color: "var(--mantine-color-blue-9)" }}>
