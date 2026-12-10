@@ -7,6 +7,28 @@ export interface RawTripExpenseItem {
   amount: string | number | null | undefined;
 }
 
+export interface ExpenseCategoryBreakdown {
+  driverSalary: number;
+  helperSalary: number;
+  diesel: number;
+  rfidLoad: number;
+  tollFee: number;
+  repairsMaintenance: number;
+  pmsCost: number;
+  cashOutFee: number;
+  passway: number;
+  gateAndParking: number;
+  penalties: number;
+  otherMisc: number;
+  subconRate: number;
+}
+
+export interface ExpenseCategoryRow {
+  key: keyof ExpenseCategoryBreakdown;
+  label: string;
+  amount: number;
+}
+
 export interface RawTripFinancial {
   id: string;
   displayBookingNo?: number | null;
@@ -36,11 +58,17 @@ export interface TripPerformanceRow {
   baseIncome: number;
   excessDropFee: number;
   grossIncome: number;
+  driverSalary: number;
+  helperSalary: number;
+  diesel: number;
+  rfidLoad: number;
+  tollFee: number;
   fuelAndRfid: number;
   crewCost: number;
   otherExpenses: number;
   cashAdvancesExcluded: number;
   subconCost: number;
+  expenseBreakdown: ExpenseCategoryBreakdown;
   totalExpense: number;
   netProfit: number;
 }
@@ -49,6 +77,7 @@ export interface BreakEvenMetrics {
   breakevenTarget: number;
   status: BreakEvenStatus;
   progressPct: number;
+  beyondPct: number;
   variance: number;
   avgNetPerTrip: number;
   estTripsToBreakeven: number | null;
@@ -76,6 +105,7 @@ export interface TruckMonthlySummary extends BreakEvenMetrics {
   tripExpensesTotal: number;
   pmsCost: number;
   pmsCount: number;
+  expenseBreakdown: ExpenseCategoryBreakdown;
   totalExpenses: number;
   netProfit: number;
 }
@@ -121,8 +151,141 @@ export interface FleetTotals {
   totalPmsCost: number;
   totalExpenses: number;
   totalNetProfit: number;
+  expenseBreakdown: ExpenseCategoryBreakdown;
   trucksWithTarget: number;
   trucksHitBreakeven: number;
+}
+
+export function emptyExpenseBreakdown(): ExpenseCategoryBreakdown {
+  return {
+    driverSalary: 0,
+    helperSalary: 0,
+    diesel: 0,
+    rfidLoad: 0,
+    tollFee: 0,
+    repairsMaintenance: 0,
+    pmsCost: 0,
+    cashOutFee: 0,
+    passway: 0,
+    gateAndParking: 0,
+    penalties: 0,
+    otherMisc: 0,
+    subconRate: 0,
+  };
+}
+
+export function addExpenseBreakdowns(
+  a: ExpenseCategoryBreakdown,
+  b: ExpenseCategoryBreakdown
+): ExpenseCategoryBreakdown {
+  return {
+    driverSalary: round2(a.driverSalary + b.driverSalary),
+    helperSalary: round2(a.helperSalary + b.helperSalary),
+    diesel: round2(a.diesel + b.diesel),
+    rfidLoad: round2(a.rfidLoad + b.rfidLoad),
+    tollFee: round2(a.tollFee + b.tollFee),
+    repairsMaintenance: round2(a.repairsMaintenance + b.repairsMaintenance),
+    pmsCost: round2(a.pmsCost + b.pmsCost),
+    cashOutFee: round2(a.cashOutFee + b.cashOutFee),
+    passway: round2(a.passway + b.passway),
+    gateAndParking: round2(a.gateAndParking + b.gateAndParking),
+    penalties: round2(a.penalties + b.penalties),
+    otherMisc: round2(a.otherMisc + b.otherMisc),
+    subconRate: round2(a.subconRate + b.subconRate),
+  };
+}
+
+export const EXPENSE_CATEGORY_LABELS: {
+  key: keyof ExpenseCategoryBreakdown;
+  label: string;
+}[] = [
+  { key: "driverSalary", label: "Driver's Salary" },
+  { key: "helperSalary", label: "Helper's Salary" },
+  { key: "diesel", label: "Diesel / Fuel" },
+  { key: "rfidLoad", label: "RFID Load" },
+  { key: "tollFee", label: "Toll Fee" },
+  { key: "repairsMaintenance", label: "Repairs & Maintenance" },
+  { key: "pmsCost", label: "PMS / Maintenance" },
+  { key: "cashOutFee", label: "Cash Out Fee" },
+  { key: "passway", label: "Passway" },
+  { key: "gateAndParking", label: "Gate Pass & Parking" },
+  { key: "penalties", label: "Penalties" },
+  { key: "otherMisc", label: "Other Expenses" },
+  { key: "subconRate", label: "Subcon Trucker Rate" },
+];
+
+export function getExpenseCategoryRows(
+  breakdown: ExpenseCategoryBreakdown,
+  includeZeroCore = false
+): ExpenseCategoryRow[] {
+  const coreKeys = new Set<keyof ExpenseCategoryBreakdown>([
+    "driverSalary",
+    "helperSalary",
+    "diesel",
+    "rfidLoad",
+    "tollFee",
+  ]);
+  return EXPENSE_CATEGORY_LABELS.filter(
+    ({ key }) => breakdown[key] > 0 || (includeZeroCore && coreKeys.has(key))
+  ).map(({ key, label }) => ({
+    key,
+    label,
+    amount: breakdown[key],
+  }));
+}
+
+export function sumExpenseBreakdown(b: ExpenseCategoryBreakdown): number {
+  return round2(
+    b.driverSalary +
+      b.helperSalary +
+      b.diesel +
+      b.rfidLoad +
+      b.tollFee +
+      b.repairsMaintenance +
+      b.pmsCost +
+      b.cashOutFee +
+      b.passway +
+      b.gateAndParking +
+      b.penalties +
+      b.otherMisc +
+      b.subconRate
+  );
+}
+
+/**
+ * Classifies a `tripExpenses.expenseType` string into a canonical operating bucket
+ * (returns `null` for Cash Advance payroll advances so they are excluded from P&L).
+ */
+export function classifyTripExpenseBucket(
+  expenseType: string | null | undefined
+):
+  | "rfidLoad"
+  | "tollFee"
+  | "repairsMaintenance"
+  | "cashOutFee"
+  | "passway"
+  | "gateAndParking"
+  | "penalties"
+  | "otherMisc"
+  | null {
+  if (isCashAdvanceExpense(expenseType)) return null;
+  const norm = (expenseType ?? "").trim().toLowerCase().replace(/\s+/g, "_");
+  if (norm === "toll_fee" || norm === "toll") return "tollFee";
+  if (norm === "rfid_load" || norm === "rfid") return "rfidLoad";
+  if (norm === "repairs_maintenance" || norm.includes("repair")) return "repairsMaintenance";
+  if (norm === "cash_out_fee") return "cashOutFee";
+  if (norm === "passway") return "passway";
+  if (
+    norm === "gate_pass" ||
+    norm === "gatepass" ||
+    norm === "gate_fee" ||
+    norm === "parking" ||
+    norm === "parking_fee"
+  ) {
+    return "gateAndParking";
+  }
+  if (norm === "transportation_penalties" || norm.includes("penalt")) return "penalties";
+  return "otherMisc";
 }
 
 export function toNum(val: string | number | null | undefined): number {
@@ -157,10 +320,12 @@ export function calculateTripPerformance(
     calculateExcessDropFee(trip.numberOfDrops, false, trip.excessDropRate)
   );
   const grossIncome = round2(baseIncome + excessDropFee);
+  const breakdown = emptyExpenseBreakdown();
 
   if (isSubcon) {
     const subconExcess = calculateExcessDropFee(trip.numberOfDrops, true);
     const subconCost = round2(toNum(trip.truckerRate) + subconExcess);
+    breakdown.subconRate = subconCost;
     const netProfit = round2(grossIncome - subconCost);
 
     return {
@@ -173,33 +338,45 @@ export function calculateTripPerformance(
       baseIncome,
       excessDropFee,
       grossIncome,
+      driverSalary: 0,
+      helperSalary: 0,
+      diesel: 0,
+      rfidLoad: 0,
+      tollFee: 0,
       fuelAndRfid: 0,
       crewCost: 0,
       otherExpenses: 0,
       cashAdvancesExcluded: 0,
       subconCost,
+      expenseBreakdown: breakdown,
       totalExpense: subconCost,
       netProfit,
     };
   }
 
-  const fuelAndRfid = round2(toNum(trip.fuel) + toNum(trip.rfidLoad));
-  const crewCost = round2(toNum(trip.driverRate) + toNum(trip.helperRate));
+  breakdown.driverSalary = round2(toNum(trip.driverRate));
+  breakdown.helperSalary = round2(toNum(trip.helperRate));
+  breakdown.diesel = round2(toNum(trip.fuel));
+  breakdown.rfidLoad = round2(toNum(trip.rfidLoad));
 
   let otherExpensesRaw = 0;
   let cashAdvancesRaw = 0;
   for (const item of trip.expenses ?? []) {
     const amt = toNum(item.amount);
-    if (isCashAdvanceExpense(item.expenseType)) {
+    const bucket = classifyTripExpenseBucket(item.expenseType);
+    if (bucket === null) {
       cashAdvancesRaw += amt;
     } else {
+      breakdown[bucket] = round2(breakdown[bucket] + amt);
       otherExpensesRaw += amt;
     }
   }
 
+  const fuelAndRfid = round2(breakdown.diesel + toNum(trip.rfidLoad));
+  const crewCost = round2(breakdown.driverSalary + breakdown.helperSalary);
   const otherExpenses = round2(otherExpensesRaw);
   const cashAdvancesExcluded = round2(cashAdvancesRaw);
-  const totalExpense = round2(fuelAndRfid + crewCost + otherExpenses);
+  const totalExpense = sumExpenseBreakdown(breakdown);
   const netProfit = round2(grossIncome - totalExpense);
 
   return {
@@ -212,11 +389,17 @@ export function calculateTripPerformance(
     baseIncome,
     excessDropFee,
     grossIncome,
+    driverSalary: breakdown.driverSalary,
+    helperSalary: breakdown.helperSalary,
+    diesel: breakdown.diesel,
+    rfidLoad: breakdown.rfidLoad,
+    tollFee: breakdown.tollFee,
     fuelAndRfid,
     crewCost,
     otherExpenses,
     cashAdvancesExcluded,
     subconCost: 0,
+    expenseBreakdown: breakdown,
     totalExpense,
     netProfit,
   };
@@ -235,6 +418,7 @@ export function calculateBreakEvenMetrics(
       breakevenTarget: 0,
       status: "not_set",
       progressPct: 0,
+      beyondPct: 0,
       variance: round2(actualAmount),
       avgNetPerTrip,
       estTripsToBreakeven: null,
@@ -243,9 +427,8 @@ export function calculateBreakEvenMetrics(
 
   const variance = round2(actualAmount - breakevenTarget);
   const status: BreakEvenStatus = actualAmount >= breakevenTarget ? "hit" : "short";
-  const progressPct = round2(
-    Math.max(0, Math.min(100, (actualAmount / breakevenTarget) * 100))
-  );
+  const progressPct = round2(Math.max(0, (actualAmount / breakevenTarget) * 100));
+  const beyondPct = status === "hit" ? round2(Math.max(0, progressPct - 100)) : 0;
   const estTripsToBreakeven =
     status === "short" && avgNetPerTrip > 0
       ? Math.ceil((breakevenTarget - actualAmount) / avgNetPerTrip)
@@ -255,6 +438,7 @@ export function calculateBreakEvenMetrics(
     breakevenTarget,
     status,
     progressPct,
+    beyondPct,
     variance,
     avgNetPerTrip,
     estTripsToBreakeven,
@@ -276,6 +460,7 @@ export function summarizeTruckMonth(
   let cashAdvancesExcluded = 0;
   let subconCost = 0;
   let tripExpensesTotal = 0;
+  let expenseBreakdown = emptyExpenseBreakdown();
 
   for (const row of computedTrips) {
     grossIncome += row.grossIncome;
@@ -285,9 +470,11 @@ export function summarizeTruckMonth(
     cashAdvancesExcluded += row.cashAdvancesExcluded;
     subconCost += row.subconCost;
     tripExpensesTotal += row.totalExpense;
+    expenseBreakdown = addExpenseBreakdowns(expenseBreakdown, row.expenseBreakdown);
   }
 
   const pmsCost = round2(toNum(pmsCostRaw));
+  expenseBreakdown.pmsCost = pmsCost;
   const totalExpenses = round2(tripExpensesTotal + pmsCost);
   const netProfit = round2(grossIncome - totalExpenses);
   const breakEven = calculateBreakEvenMetrics(
@@ -310,6 +497,7 @@ export function summarizeTruckMonth(
     tripExpensesTotal: round2(tripExpensesTotal),
     pmsCost,
     pmsCount,
+    expenseBreakdown,
     totalExpenses,
     netProfit,
     ...breakEven,
@@ -325,6 +513,7 @@ export function summarizeFleet(trucks: TruckMonthlySummary[]): FleetTotals {
   let totalNetProfit = 0;
   let trucksWithTarget = 0;
   let trucksHitBreakeven = 0;
+  let expenseBreakdown = emptyExpenseBreakdown();
 
   for (const t of trucks) {
     totalTrips += t.tripCount;
@@ -333,6 +522,7 @@ export function summarizeFleet(trucks: TruckMonthlySummary[]): FleetTotals {
     totalPmsCost += t.pmsCost;
     totalExpenses += t.totalExpenses;
     totalNetProfit += t.netProfit;
+    expenseBreakdown = addExpenseBreakdowns(expenseBreakdown, t.expenseBreakdown);
     if (t.breakevenTarget > 0) {
       trucksWithTarget++;
       if (t.status === "hit") trucksHitBreakeven++;
@@ -347,6 +537,7 @@ export function summarizeFleet(trucks: TruckMonthlySummary[]): FleetTotals {
     totalPmsCost: round2(totalPmsCost),
     totalExpenses: round2(totalExpenses),
     totalNetProfit: round2(totalNetProfit),
+    expenseBreakdown,
     trucksWithTarget,
     trucksHitBreakeven,
   };

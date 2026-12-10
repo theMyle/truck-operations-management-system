@@ -1,7 +1,9 @@
 import {
   calculateBreakEvenMetrics,
   calculateTripPerformance,
+  classifyTripExpenseBucket,
   isCashAdvanceExpense,
+  sumExpenseBreakdown,
   summarizeFleet,
   summarizeTruckMonth,
   toNum,
@@ -139,13 +141,20 @@ function runTests() {
     { desc: "Truck month estTripsToBreakeven = ceil(7701 / 1149.5) = 7", actual: truckMonth.estTripsToBreakeven, expected: 7 },
 
     // Hit / Boundary / Zero / Not Set cases
-    { desc: "Hit truck status is 'hit' and progress capped at 100", actual: `${hitTruck.status}:${hitTruck.progressPct}`, expected: "hit:100" },
-    { desc: "Exact boundary equals 'hit'", actual: calculateBreakEvenMetrics(50000, 50000, 10).status, expected: "hit" },
+    { desc: "Hit truck status is 'hit' with uncapped progress (189.95%) and beyondPct (89.95%)", actual: `${hitTruck.status}:${hitTruck.progressPct}:${hitTruck.beyondPct}`, expected: "hit:189.95:89.95" },
+    { desc: "Exact boundary equals 'hit' with 0 beyondPct", actual: `${calculateBreakEvenMetrics(50000, 50000, 10).status}:${calculateBreakEvenMetrics(50000, 50000, 10).beyondPct}`, expected: "hit:0" },
     { desc: "Zero-trip truck with PMS cost has negative netProfit (-2500) and null estTrips", actual: `${zeroTripTruck.netProfit}:${zeroTripTruck.estTripsToBreakeven}`, expected: "-2500:null" },
     { desc: "Not-set break-even truck has status 'not_set'", actual: notSetTruck.status, expected: "not_set" },
 
     // Fleet rollup
     { desc: "Fleet summary counts trucksWithTarget=3 and trucksHitBreakeven=1", actual: `${fleet.trucksWithTarget}:${fleet.trucksHitBreakeven}`, expected: "3:1" },
+
+    // Expense category breakdown & sum invariant
+    { desc: "classifyTripExpenseBucket maps gatepass/parking/passway/cash_out_fee", actual: `${classifyTripExpenseBucket("gatepass")}:${classifyTripExpenseBucket("parking_fee")}:${classifyTripExpenseBucket("passway")}:${classifyTripExpenseBucket("cash_out_fee")}`, expected: "gateAndParking:gateAndParking:passway:cashOutFee" },
+    { desc: "Own trip category breakdown splits driver/helper/diesel/rfid/toll/repairs", actual: `${ownResult.expenseBreakdown.driverSalary}:${ownResult.expenseBreakdown.helperSalary}:${ownResult.expenseBreakdown.diesel}:${ownResult.expenseBreakdown.rfidLoad}:${ownResult.expenseBreakdown.tollFee}:${ownResult.expenseBreakdown.repairsMaintenance}`, expected: "800:500:1200.5:300:250:150" },
+    { desc: "Own trip sumExpenseBreakdown equals totalExpense", actual: sumExpenseBreakdown(ownResult.expenseBreakdown), expected: ownResult.totalExpense },
+    { desc: "Truck month sumExpenseBreakdown equals totalExpenses (incl. PMS)", actual: sumExpenseBreakdown(truckMonth.expenseBreakdown), expected: truckMonth.totalExpenses },
+    { desc: "Fleet sumExpenseBreakdown equals totalExpenses", actual: sumExpenseBreakdown(fleet.expenseBreakdown), expected: fleet.totalExpenses },
   ];
 
   let passed = 0;
