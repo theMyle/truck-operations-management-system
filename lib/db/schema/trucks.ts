@@ -30,6 +30,7 @@ export const trucks = pgTable("trucks", {
   lastPmsOdo: integer("last_pms_odo").default(0),
   pmsIntervalKm: integer("pms_interval_km").default(5000),
   currentOdo: integer("current_odo").default(0),
+  monthlyBreakeven: decimal("monthly_breakeven", { precision: 12, scale: 2 }).default("0.00"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });

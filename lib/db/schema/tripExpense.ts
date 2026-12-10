@@ -12,7 +12,9 @@ export const tripExpenses = pgTable("tripExpenses", {
     entryIndex: integer("entryIndex").notNull(),
     expenseType: text('expenseType').notNull(),
     amount: decimal('amount', { precision: 10, scale: 2 }).notNull(),
-});
+}, (table) => [
+    index("trip_expenses_booking_id_idx").on(table.bookingId),
+]);
 
 export const tripExpensesRelations = relations(tripExpenses, ({ one }) => ({
     booking: one(booking, {

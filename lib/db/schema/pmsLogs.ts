@@ -17,7 +17,9 @@ export const pmsLogs = pgTable("pms_logs", {
   remarks: text("remarks"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
-});
+}, (table) => [
+  index("pms_logs_plate_date_idx").on(table.plateNumber, table.pmsDate),
+]);
 
 export const pmsLogsRelations = relations(pmsLogs, ({ one }) => ({
   truck: one(trucks, {
