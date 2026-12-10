@@ -18,6 +18,31 @@ function safeUpdateTag(tag: string) {
   }
 }
 
+const routeRateSchema = z
+  .string()
+  .nullable()
+  .optional()
+  .transform((val) => {
+    if (val === null || val === undefined) return undefined;
+    const cleaned = val.trim().replace(/,/g, "");
+    return cleaned === "" ? undefined : cleaned;
+  })
+  .refine(
+    (val) => val === undefined || /^\d+(\.\d{1,2})?$/.test(val),
+    "Invalid rate format. Please enter a valid number (e.g. 2997.13).",
+  );
+
+function toSafeClientError(err: unknown, fallback: string): Error {
+  if (err instanceof Error) {
+    // Pass through intentional domain validation messages; hide raw Drizzle SQL/params dumps
+    if (!err.message.startsWith("Failed query:")) {
+      return err;
+    }
+    console.error("Client DB error:", err);
+  }
+  return new Error(fallback);
+}
+
 const clientInputSchema = insertClientSchema
   .omit({
     id: true,
@@ -36,7 +61,10 @@ const clientInputSchema = insertClientSchema
       .optional(),
     routes: z
       .array(
-        z.object({ route: z.string().min(1), rate: z.string().optional() }),
+        z.object({
+          route: z.string().trim().min(1, "Route cannot be empty"),
+          rate: routeRateSchema,
+        }),
       )
       .default([]),
   });
@@ -67,10 +95,17 @@ export const createClientAction = actionClient
       );
     }
 
-    const newClient = await clientRepository.add(clientData, routes ?? []);
-    safeUpdateTag("clients");
-    revalidatePath("/registration");
-    return { success: true, data: newClient };
+    try {
+      const newClient = await clientRepository.add(clientData, routes ?? []);
+      safeUpdateTag("clients");
+      revalidatePath("/registration");
+      return { success: true, data: newClient };
+    } catch (err) {
+      throw toSafeClientError(
+        err,
+        "Failed to save client routes. Please check all route names and rates.",
+      );
+    }
   });
 
 export const updateClientAction = actionClient
@@ -81,10 +116,17 @@ export const updateClientAction = actionClient
   )
   .action(async ({ parsedInput }) => {
     const { id, routes, ...updateData } = parsedInput;
-    const updated = await clientRepository.update(id, updateData, routes);
-    safeUpdateTag("clients");
-    revalidatePath("/registration");
-    return updated;
+    try {
+      const updated = await clientRepository.update(id, updateData, routes);
+      safeUpdateTag("clients");
+      revalidatePath("/registration");
+      return updated;
+    } catch (err) {
+      throw toSafeClientError(
+        err,
+        "Failed to update client routes. Please check all route names and rates.",
+      );
+    }
   });
 
 import { verifyUserPassword } from "@/lib/auth/verify-password";
