@@ -27,6 +27,7 @@ import {
   IconTools,
   IconAlertOctagon,
   IconChartBar,
+  IconReportMoney,
   Icon,
 } from "@tabler/icons-react";
 import Image from "next/image";
@@ -85,6 +86,12 @@ export default function DashboardLayout({
       icon: IconReceipt2,
       href: "/billing",
       allowedRoles: [UserRole.ADMIN, UserRole.BILLING_CLERK],
+    },
+    {
+      label: "Truck Performance",
+      icon: IconReportMoney,
+      href: "/truck-performance",
+      allowedRoles: [UserRole.ADMIN],
     },
     {
       label: "KPI",
@@ -148,7 +155,9 @@ export default function DashboardLayout({
     },
     {
       title: "Finance",
-      items: visibleNavItems.filter((item) => ["/billing"].includes(item.href || "")),
+      items: visibleNavItems.filter((item) =>
+        ["/billing", "/truck-performance"].includes(item.href || ""),
+      ),
     },
     {
       title: "Management",
