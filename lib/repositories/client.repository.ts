@@ -11,7 +11,28 @@ import {
 } from "../db/schema";
 import { throwIfDeleteBlocked } from "./delete-guards";
 
-export type RouteInput = { route: string, rate?: string };
+export type RouteInput = { route: string; rate?: string | null };
+
+export function normalizeRouteRate(
+  rate: string | null | undefined,
+  routeName: string,
+): string | null {
+  if (rate === null || rate === undefined) return null;
+  const cleaned = rate.trim().replace(/,/g, "");
+  if (cleaned === "") return null;
+  if (!/^\d+(\.\d{1,2})?$/.test(cleaned)) {
+    throw new Error(
+      `Invalid rate "${rate}" for route "${routeName}". Please enter a valid number (e.g. 2997.13).`,
+    );
+  }
+  const num = Number(cleaned);
+  if (!Number.isFinite(num) || num > 99_999_999.99) {
+    throw new Error(
+      `Rate "${rate}" for route "${routeName}" is out of range.`,
+    );
+  }
+  return num.toFixed(2);
+}
 
 export const makeClientRepository = (database = db) => {
   return {
@@ -43,8 +64,8 @@ export const makeClientRepository = (database = db) => {
             .values(
               routes.map((r) => ({
                 clientId: newClient.id,
-                route: r.route,
-                rate: r.rate ?? null,
+                route: r.route.trim(),
+                rate: normalizeRouteRate(r.rate, r.route.trim()),
               })),
             );
         }
@@ -77,8 +98,8 @@ export const makeClientRepository = (database = db) => {
               .values(
                 routes.map((r) => ({
                   clientId: id,
-                  route: r.route,
-                  rate: r.rate ?? null,
+                  route: r.route.trim(),
+                  rate: normalizeRouteRate(r.rate, r.route.trim()),
                 })),
               );
           }

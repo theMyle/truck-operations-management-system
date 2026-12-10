@@ -65,9 +65,22 @@ export function ClientModal({ opened, onClose, client }: Props) {
         v.trim().length < 1 ? "Client name is required" : null,
       routes: {
         route: (v) => (!v?.trim() ? "Route cannot be empty" : null),
+        rate: (v) => {
+          if (!v || !v.trim()) return null;
+          const cleaned = v.trim().replace(/,/g, "");
+          if (!/^\d+(\.\d{1,2})?$/.test(cleaned)) {
+            return "Invalid rate (numbers only, e.g. 2997.13)";
+          }
+          return null;
+        },
       },
     },
   });
+
+  const formatClientError = (serverError: string | undefined, fallback: string) => {
+    if (!serverError || serverError.startsWith("Failed query:")) return fallback;
+    return serverError;
+  };
 
   const createAction = useAction(createClientAction, {
     onSuccess: () => {
@@ -78,7 +91,10 @@ export function ClientModal({ opened, onClose, client }: Props) {
     },
     onError: ({ error }) =>
       notifications.show({
-        message: error.serverError || "Failed to add client.",
+        message: formatClientError(
+          error.serverError,
+          "Failed to add client. Please check all route names and rates.",
+        ),
         color: "red",
       }),
   });
@@ -91,25 +107,41 @@ export function ClientModal({ opened, onClose, client }: Props) {
     },
     onError: ({ error }) =>
       notifications.show({
-        message: error.serverError || "Failed to update client.",
+        message: formatClientError(
+          error.serverError,
+          "Failed to update client. Please check all route names and rates.",
+        ),
         color: "red",
       }),
   });
 
-  const handleSubmit = form.onSubmit((values) => {
-    const payload = {
-      clientName: values.clientName,
-      hasFixedRoutes: values.hasFixedRoutes,
-      podRequired: values.podRequired,
-      routes: values.routes,
-      soaConfig: values.soaConfig,
-    };
-    if (isEditMode && client) {
-      updateAction.execute({ id: client.id, ...payload });
-    } else {
-      createAction.execute(payload);
-    }
-  });
+  const handleSubmit = form.onSubmit(
+    (values) => {
+      const sanitizedRoutes = values.routes.map((r) => ({
+        route: r.route.trim(),
+        rate: r.rate?.trim() ? r.rate.trim().replace(/,/g, "") : undefined,
+      }));
+      const payload = {
+        clientName: values.clientName.trim(),
+        hasFixedRoutes: values.hasFixedRoutes,
+        podRequired: values.podRequired,
+        routes: sanitizedRoutes,
+        soaConfig: values.soaConfig,
+      };
+      if (isEditMode && client) {
+        updateAction.execute({ id: client.id, ...payload });
+      } else {
+        createAction.execute(payload);
+      }
+    },
+    () => {
+      notifications.show({
+        title: "Invalid Route or Rate",
+        message: "Please fix the highlighted route/rate fields (remove extra spaces or invalid characters).",
+        color: "red",
+      });
+    },
+  );
 
   const isPending = createAction.isPending || updateAction.isPending;
 
