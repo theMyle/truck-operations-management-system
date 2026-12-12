@@ -79,6 +79,14 @@ export const getAllBookingAction = actionClient
     }
   });
 
+export const getAvailabilityBookingsAction = actionClient.action(async () => {
+  try {
+    return await bookingRepository.getActiveForAvailability();
+  } catch (error) {
+    console.log(error);
+  }
+});
+
 export const updateBookingAction = actionClient
   .inputSchema(updateBookingActionSchema)
   .action(async ({ parsedInput }) => {

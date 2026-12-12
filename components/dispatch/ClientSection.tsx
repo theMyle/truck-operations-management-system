@@ -26,6 +26,13 @@ export function ClientSection({
     clients.find((c) => c.clientName === form.values.clientName) ?? null;
 
   const clientRoutes = selectedClient?.routes ?? [];
+  const uniqueClientNames = Array.from(
+    new Set(clients.map((client) => client.clientName)),
+  );
+  const uniqueClientRoutes = clientRoutes.filter(
+    (route, index, arr) =>
+      arr.findIndex((r) => r.route === route.route) === index,
+  );
 
   return (
     <>
@@ -37,14 +44,17 @@ export function ClientSection({
             <Select
               label="Client"
               placeholder="Select client"
-              data={clients.map((client) => client.clientName)}
+              data={uniqueClientNames}
               {...form.getInputProps("clientName")}
               onChange={(val) => {
                 form.setFieldValue("clientName", val);
                 const client =
                   clients.find((c) => c.clientName === val) ?? null;
 
-                const routes = client?.routes ?? [];
+                const routes = (client?.routes ?? []).filter(
+                  (route, index, arr) =>
+                    arr.findIndex((r) => r.route === route.route) === index,
+                );
                 if (routes.length === 1) {
                   form.setFieldValue("ruta", routes[0].route);
                   form.setFieldValue("clientRate", routes[0].rate ?? "");
@@ -79,22 +89,22 @@ export function ClientSection({
             <Autocomplete
               label="Ruta"
               placeholder={
-                clientRoutes.length > 0 ? "Select a route" : "Type a route"
+                uniqueClientRoutes.length > 0 ? "Select a route" : "Type a route"
               }
-              data={clientRoutes.map((r) => r.route)}
+              data={uniqueClientRoutes.map((r) => r.route)}
               styles={inputStyles}
               disabled={!form.values.clientName}
               {...form.getInputProps("ruta")}
               onChange={(val) => {
                 form.setFieldValue("ruta", val);
-                const matched = clientRoutes.find((r) => r.route === val);
+                const matched = uniqueClientRoutes.find((r) => r.route === val);
                 if (matched) {
                   form.setFieldValue("clientRate", matched.rate ?? "");
                 }
               }}
             />
 
-            {selectedClient && clientRoutes.length > 1 && !form.values.ruta && (
+            {selectedClient && uniqueClientRoutes.length > 1 && !form.values.ruta && (
               <Alert
                 variant="light"
                 color="blue"
@@ -104,7 +114,7 @@ export function ClientSection({
                   message: { fontSize: "11px", fontWeight: 600 },
                 }}
               >
-                This client has {clientRoutes.length} routes. Please select one
+                This client has {uniqueClientRoutes.length} routes. Please select one
                 from the dropdown above.
               </Alert>
             )}

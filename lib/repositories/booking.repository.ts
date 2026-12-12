@@ -1,4 +1,4 @@
-import { eq, inArray, and, ne, sql, ilike, desc, gte, lte } from "drizzle-orm";
+import { eq, inArray, and, ne, sql, ilike, desc, gte, lte, isNull } from "drizzle-orm";
 import { db } from "../db";
 import { syncTruckStatusForPlate } from "../services/syncFleetStatus";
 import {
@@ -13,6 +13,7 @@ import { bookingToHelpers } from "../db/schema/bookingHelpers";
 import { tripOdoDetails } from "../db/schema/tripOdo";
 import { tripExpenses } from "../db/schema/tripExpense";
 import { deleteFileFromUrl } from "../actions/file-upload";
+import type { AvailabilityBooking } from "../utils/availability";
 
 export interface GetAllBookingParams {
   deliveryStatus?: string;
@@ -80,6 +81,43 @@ export const makeBookingRepository = (database = db) => {
         helpers: b.helpers.map((h) => h.helper),
         odoDetails: b.odoDetails ?? [],
         expenses: b.expenses ?? [],
+      }));
+    },
+
+    getActiveForAvailability: async function (): Promise<AvailabilityBooking[]> {
+      const bookings = await database.query.booking.findMany({
+        where: and(
+          isNull(booking.finishedDeliveryTime),
+          sql`LOWER(COALESCE(${booking.deliveryStatus}, '')) <> 'completed'`,
+          sql`LOWER(COALESCE(${booking.deliveryStatus}, '')) NOT LIKE '%cancel%'`,
+          sql`LOWER(COALESCE(${booking.deliveryStatus}, '')) NOT LIKE '%foul%'`,
+        ),
+        columns: {
+          id: true,
+          pickupDate: true,
+          pickupTime: true,
+          deliveryStatus: true,
+          finishedDeliveryTime: true,
+          driverName: true,
+          plateNumber: true,
+        },
+        with: {
+          helpers: {
+            with: {
+              helper: {
+                columns: {
+                  id: true,
+                  helperName: true,
+                },
+              },
+            },
+          },
+        },
+      });
+
+      return bookings.map((b) => ({
+        ...b,
+        helpers: b.helpers.map((h) => h.helper),
       }));
     },
 

@@ -1,5 +1,15 @@
 import { parseScheduledDateTime } from "./dateTime";
-import { BookingWithRelations } from "@/lib/db/schema/booking";
+
+export interface AvailabilityBooking {
+  id: string;
+  pickupDate: string | null;
+  pickupTime: string | null;
+  deliveryStatus: string | null;
+  finishedDeliveryTime: Date | string | null;
+  driverName: string | null;
+  plateNumber: string | null;
+  helpers?: Array<{ id?: string; helperName?: string | null } | null> | null;
+}
 
 export interface AvailabilityResult {
   busyDriverNames: Set<string>;
@@ -25,7 +35,7 @@ export function isCanceledDeliveryStatus(status: string | null | undefined): boo
 }
 
 export function computeAvailability(
-  bookings: BookingWithRelations[],
+  bookings: AvailabilityBooking[],
   targetDate?: string | Date | null,
   targetTimeStr?: string | null,
   excludeBookingId?: string
