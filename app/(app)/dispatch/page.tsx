@@ -33,10 +33,10 @@ import { useUser } from "@clerk/nextjs";
 import { toTitleCase } from "@/lib/utils/stringFormat";
 import {
   createBookingAction,
-  getAllBookingAction,
+  getAvailabilityBookingsAction,
   updateBookingAction,
 } from "@/lib/actions/booking";
-import { computeAvailability } from "@/lib/utils/availability";
+import { AvailabilityBooking, computeAvailability } from "@/lib/utils/availability";
 import {
   CreateBookingInput,
   UpdateBookingInput,
@@ -71,7 +71,7 @@ export default function DispatchPage() {
   const [helpers, setHelpers] = useState<Helper[]>([]);
   const [clients, setClients] = useState<ClientWithRoutes[]>([]);
   const [trucks, setTrucks] = useState<Truck[]>([]);
-  const [allBookings, setAllBookings] = useState<any[]>([]);
+  const [allBookings, setAllBookings] = useState<AvailabilityBooking[]>([]);
   const { editingRecord, setEditingRecord } = useDispatch();
   const isEditMode = !!editingRecord;
 
@@ -202,7 +202,7 @@ export default function DispatchPage() {
           }),
           getDriverAction(),
           getHelperAction(),
-          getAllBookingAction({}),
+          getAvailabilityBookingsAction(),
         ],
       );
 
