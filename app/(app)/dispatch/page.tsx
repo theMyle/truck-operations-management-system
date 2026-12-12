@@ -206,8 +206,8 @@ export default function DispatchPage() {
         ],
       );
 
-      if (trucks) setTrucks(trucks as any);
-      if (clients) setClients(clients as any);
+      if (trucks) setTrucks(trucks);
+      if (clients) setClients(clients);
       if (driversRes.data) setDrivers(driversRes.data);
       if (helpersRes.data) setHelpers(helpersRes.data);
       if (bookingsRes?.data) setAllBookings(bookingsRes.data);
