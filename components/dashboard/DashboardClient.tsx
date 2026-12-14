@@ -1,11 +1,15 @@
 "use client";
 
-import { Flex, Stack, Box, Collapse } from "@mantine/core";
+import { Flex, Stack, Box, Collapse, SimpleGrid } from "@mantine/core";
 import { IncomeStats } from "@/components/dashboard/IncomeStats";
 import { FleetStatusOverview } from "@/components/dashboard/FleetStatusOverview";
 import { OnTimeDeliveryWidget } from "@/components/dashboard/OnTimeDeliveryWidget";
 import { PmsWidget } from "@/components/dashboard/PmsWidget";
 import { KpiWidget } from "@/components/dashboard/KpiWidget";
+import {
+  TruckPerformanceWidget,
+  type TruckPerformanceWidgetInitialData,
+} from "@/components/dashboard/TruckPerformanceWidget";
 import { DailyOperationsTable } from "@/components/dashboard/DailyOperationsTable";
 import { WeeklyOperationsTable } from "@/components/dashboard/WeeklyOperationsTable";
 import { MonthlyOperationsTable } from "@/components/dashboard/MonthlyOperationsTable";
@@ -34,6 +38,8 @@ type Props = {
   onTimeDeliveryStats: { totalDeliveries: number; onTimeDeliveries: number; percentage: string };
   operationsStartDate?: string;
   todayStr?: string;
+  isAdmin?: boolean;
+  initialTruckPerformance?: TruckPerformanceWidgetInitialData | null;
 };
 
 type TruckList = "available" | "on trip" | "maintenance" | "unavailable";
@@ -68,6 +74,8 @@ export default function DashboardClient({
   onTimeDeliveryStats,
   operationsStartDate,
   todayStr,
+  isAdmin = false,
+  initialTruckPerformance = null,
 }: Props) {
   const [isFleetTableOpen, setIsFleetTableOpen] = useState(false);
   const [activeFleetStatus, setActiveFleetStatus] = useState<string | null>(
@@ -274,6 +282,16 @@ export default function DashboardClient({
           <KrisdomingoOverallKpiWidget />
         </Box>
 
+        {/* 4-Across Widgets Row for Admins (3-Across for Non-Admins) — Above Income & Fleet Status */}
+        <SimpleGrid cols={{ base: 1, sm: 2, lg: isAdmin ? 4 : 3 }} spacing="md">
+          <PmsWidget />
+          <OnTimeDeliveryWidget stats={onTimeDeliveryStats} />
+          <KpiWidget />
+          {isAdmin && (
+            <TruckPerformanceWidget initialData={initialTruckPerformance} />
+          )}
+        </SimpleGrid>
+
         <Flex
           gap="md"
           align="stretch"
@@ -289,23 +307,6 @@ export default function DashboardClient({
             activeStatus={activeFleetStatus}
             onStatusClick={handleFleetStatusClick}
           />
-        </Flex>
-
-        {/* 3 Widgets Grouped Side-by-Side: PMS Compliance | On-Time Delivery | Fleet KPI Score */}
-        <Flex
-          gap="md"
-          direction={{ base: "column", md: "row" }}
-          align="stretch"
-        >
-          <Box style={{ flex: 1 }} w="100%">
-            <PmsWidget />
-          </Box>
-          <Box style={{ flex: 1 }} w="100%">
-            <OnTimeDeliveryWidget stats={onTimeDeliveryStats} />
-          </Box>
-          <Box style={{ flex: 1 }} w="100%">
-            <KpiWidget />
-          </Box>
         </Flex>
         {/* Full-Width Daily Operations Table */}
         <Box w="100%">

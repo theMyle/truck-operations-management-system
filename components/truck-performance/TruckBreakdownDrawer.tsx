@@ -62,7 +62,7 @@ interface TruckBreakdownDrawerProps {
   loading: boolean;
   data: TruckBreakdownData | null;
   exporting: boolean;
-  onEditBreakeven: (plateNumber: string, currentTarget: number) => void;
+  onEditBreakeven?: (plateNumber: string, currentTarget: number) => void;
   onExportXlsx: (data: TruckBreakdownData) => void;
   onExportPdf: (data: TruckBreakdownData) => void;
 }
@@ -129,18 +129,20 @@ export function TruckBreakdownDrawer({
 
           {data && (
             <Group gap={6}>
-              <Button
-                size="xs"
-                variant="light"
-                color="orange"
-                leftSection={<IconPencil size={12} />}
-                styles={{ label: { fontSize: "10px", fontWeight: 700 } }}
-                onClick={() =>
-                  onEditBreakeven(data.summary.plateNumber, data.summary.breakevenTarget)
-                }
-              >
-                Set Break-Even
-              </Button>
+              {onEditBreakeven && (
+                <Button
+                  size="xs"
+                  variant="light"
+                  color="orange"
+                  leftSection={<IconPencil size={12} />}
+                  styles={{ label: { fontSize: "10px", fontWeight: 700 } }}
+                  onClick={() =>
+                    onEditBreakeven(data.summary.plateNumber, data.summary.breakevenTarget)
+                  }
+                >
+                  Set Break-Even
+                </Button>
+              )}
               <Button
                 size="xs"
                 variant="light"

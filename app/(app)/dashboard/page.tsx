@@ -14,6 +14,9 @@ import { db } from "@/lib/db";
 import { booking } from "@/lib/db/schema/booking";
 import { Truck } from "@/lib/db/schema";
 import { and, eq, ne, or, isNull } from "drizzle-orm";
+import { getServerUserRole, hasPermission } from "@/lib/safe-action";
+import { UserRole } from "@/types/user";
+import { getFleetTruckPerformance } from "@/lib/repositories/queries/truckPerformance";
 
 export const dynamic = "force-dynamic";
 
@@ -46,7 +49,16 @@ export default async function DashboardPage() {
   const weekDatesStr = getWeekDates(today);
   const currentYear = today.getFullYear();
 
-  const operationsStartDate = await getOperationsStartDate();
+  const [{ userId, role }, operationsStartDate] = await Promise.all([
+    getServerUserRole(),
+    getOperationsStartDate(),
+  ]);
+  const isAdmin = Boolean(userId && hasPermission(role, [UserRole.ADMIN]));
+
+  const manilaToday = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Manila",
+  }).format(today);
+  const [manilaYear, manilaMonth] = manilaToday.split("-").map(Number);
 
   const [
     fleetCounts,
@@ -56,6 +68,7 @@ export default async function DashboardPage() {
     monthlyData,
     onTimeDeliveryStats,
     todayBookings,
+    truckPerformanceData,
   ] = await Promise.all([
     getFleetStatusCounts(),
     getTruckList(),
@@ -75,6 +88,12 @@ export default async function DashboardPage() {
           )
         )
       ),
+    isAdmin
+      ? getFleetTruckPerformance(manilaYear, manilaMonth, false).catch((err) => {
+          console.error("Dashboard getFleetTruckPerformance error:", err);
+          return null;
+        })
+      : Promise.resolve(null),
   ]);
 
   const activePlatesToday = new Set(
@@ -93,11 +112,11 @@ export default async function DashboardPage() {
     return truck as Truck;
   });
 
-  const updatedFleetCounts = [
-    { status: "available" as const, count: 0 },
-    { status: "on trip" as const, count: 0 },
-    { status: "maintenance" as const, count: 0 },
-    { status: "unavailable" as const, count: 0 },
+  const updatedFleetCounts: { status: Truck["status"]; count: number }[] = [
+    { status: "available", count: 0 },
+    { status: "on trip", count: 0 },
+    { status: "maintenance", count: 0 },
+    { status: "unavailable", count: 0 },
   ];
 
   updatedTruckList.forEach((truck) => {
@@ -105,7 +124,7 @@ export default async function DashboardPage() {
     if (item) {
       item.count++;
     } else {
-      updatedFleetCounts.push({ status: truck.status as any, count: 1 });
+      updatedFleetCounts.push({ status: truck.status, count: 1 });
     }
   });
 
@@ -157,6 +176,17 @@ export default async function DashboardPage() {
       onTimeDeliveryStats={onTimeDeliveryStats}
       operationsStartDate={operationsStartDate || undefined}
       todayStr={todayStr}
+      isAdmin={isAdmin}
+      initialTruckPerformance={
+        truckPerformanceData
+          ? {
+              year: manilaYear,
+              month: manilaMonth,
+              trucks: truckPerformanceData.trucks,
+              totals: truckPerformanceData.totals,
+            }
+          : null
+      }
     />
   );
 }
