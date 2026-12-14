@@ -30,14 +30,17 @@ export const getFleetTruckPerformanceAction = adminActionClient
       year: z.number().int().min(2020).max(2100),
       month: z.number().int().min(1).max(12),
       includeSubcon: z.boolean().optional().default(false),
+      includeTrends: z.boolean().optional().default(true),
     })
   )
   .action(async ({ parsedInput }) => {
     try {
-      const { year, month, includeSubcon } = parsedInput;
+      const { year, month, includeSubcon, includeTrends } = parsedInput;
       const [fleet, yearlyTrends] = await Promise.all([
         getFleetTruckPerformance(year, month, includeSubcon),
-        getTruckYearlyTrends("ALL", year, includeSubcon),
+        includeTrends
+          ? getTruckYearlyTrends("ALL", year, includeSubcon)
+          : Promise.resolve([]),
       ]);
       return {
         success: true as const,

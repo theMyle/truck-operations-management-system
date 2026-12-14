@@ -542,3 +542,22 @@ export function summarizeFleet(trucks: TruckMonthlySummary[]): FleetTotals {
     trucksHitBreakeven,
   };
 }
+
+/**
+ * Selects up to `limit` spotlight trucks for the dashboard summary widget:
+ * prioritizes trucks currently short of break-even (lowest progress first),
+ * then backfills with remaining trucks sorted by highest net profit.
+ */
+export function selectDashboardSpotlightTrucks(
+  trucks: TruckMonthlySummary[],
+  limit = 3
+): TruckMonthlySummary[] {
+  const shortTrucks = trucks
+    .filter((t) => t.status === "short")
+    .sort((a, b) => a.progressPct - b.progressPct);
+  if (shortTrucks.length >= limit) return shortTrucks.slice(0, limit);
+  const others = trucks
+    .filter((t) => t.status !== "short")
+    .sort((a, b) => b.netProfit - a.netProfit);
+  return [...shortTrucks, ...others].slice(0, limit);
+}
