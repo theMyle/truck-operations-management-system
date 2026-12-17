@@ -305,7 +305,7 @@ export const updateBillingStatusAction = actionClient
         const amountPaidVal = amountPaid !== undefined ? Number(amountPaid) : (Number(current.amountPaid) || 0);
         const billingStatus = computeBillingStatus(current, isSub, amountPaidVal, soaNumber, dueDate);
 
-        const updateData: Record<string, any> = { billingStatus };
+        const updateData: Partial<typeof booking.$inferInsert> = { billingStatus };
         if (targetType === "subcon") {
           if (subconSoaNumber !== undefined) {
             updateData.subconSoaNumber = subconSoaNumber || null;
@@ -372,7 +372,7 @@ export const batchUpdateBillingStatusAction = actionClient
         const amountPaidVal = amountPaidStr !== undefined ? Number(amountPaidStr) : (Number(current.amountPaid) || 0);
         const billingStatus = computeBillingStatus(current, isSub, amountPaidVal, soaNumber, dueDate);
 
-        const updateData: Record<string, any> = { billingStatus };
+        const updateData: Partial<typeof booking.$inferInsert> = { billingStatus };
         if (targetType === "subcon") {
           if (subconSoaNumber !== undefined) {
             updateData.subconSoaNumber = subconSoaNumber || null;
@@ -430,13 +430,15 @@ export const getNextSoaNumberAction = actionClient
 
       const nextSeq = String(maxSeq + 1).padStart(3, "0");
       return { success: true, soaNumber: `${prefix}${nextSeq}` };
-    } catch (err: any) {
-      return { success: false, error: err?.message || "Failed to fetch next SOA number" };
+    } catch (err: unknown) {
+      return { success: false, error: err instanceof Error ? err.message : "Failed to fetch next SOA number" };
     }
   });
 
 const UpdateBillingTripRateSchema = z.object({
   bookingId: z.string().uuid(),
+  clientId: z.string().uuid().optional(),
+  clientName: z.string().trim().min(1).optional(),
   clientRate: z.string().optional(),
   truckerRate: z.string().optional(),
   bookingDRNo: z.string().optional(),
@@ -455,7 +457,7 @@ const UpdateBillingTripRateSchema = z.object({
 export const updateBillingTripRateAction = actionClient
   .schema(UpdateBillingTripRateSchema)
   .action(async ({ parsedInput }) => {
-    const { bookingId, clientRate, truckerRate, bookingDRNo, tripRemarks, numberOfDrops, excessDropRate, ruta, subconSoaNumber, drops } = parsedInput;
+    const { bookingId, clientId, clientName, clientRate, truckerRate, bookingDRNo, tripRemarks, numberOfDrops, excessDropRate, ruta, subconSoaNumber, drops } = parsedInput;
 
     const current = await db.query.booking.findFirst({
       where: (b, { eq }) => eq(b.id, bookingId),
@@ -463,7 +465,23 @@ export const updateBillingTripRateAction = actionClient
 
     if (!current) return { success: false, error: "Booking record not found" };
 
-    const updateData: Record<string, any> = {};
+    const updateData: Partial<typeof booking.$inferInsert> = {};
+
+    if (clientId || clientName) {
+      const matchedClient = clientId
+        ? await db.query.clients.findFirst({
+            where: (c, { eq }) => eq(c.id, clientId),
+          })
+        : await db.query.clients.findFirst({
+            where: (c, { eq }) => eq(c.clientName, clientName!),
+          });
+
+      if (!matchedClient) {
+        return { success: false, error: "Selected client not found" };
+      }
+      updateData.clientId = matchedClient.id;
+      updateData.clientName = matchedClient.clientName;
+    }
 
     if (clientRate !== undefined) updateData.clientRate = clientRate;
     if (truckerRate !== undefined) updateData.truckerRate = truckerRate;
